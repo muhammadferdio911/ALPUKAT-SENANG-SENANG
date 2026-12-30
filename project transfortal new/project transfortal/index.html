@@ -1,0 +1,1726 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alpukat Senang Senang</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+  <!-- Supabase SDK v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- SheetJS untuk Backup Excel (.xlsx) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #1E2420;
+    }
+    .app-container {
+      max-width: 412px;
+      margin: 0 auto;
+      min-height: 100vh;
+      background-color: #F6F7F2;
+      color: #162219;
+      position: relative;
+      padding-bottom: 88px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .tab-content {
+      display: none !important;
+      animation: fadeIn 0.18s ease-out;
+    }
+    .tab-content.active {
+      display: block !important;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes popScale {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .popup-animate {
+      animation: popScale 0.2s ease-out;
+    }
+    .bg-hijau-hitam {
+      background:
+        radial-gradient(ellipse at 40% 5%, #2D820C 0%, #154905 42%, rgba(0, 0, 0, 0) 78%),
+        linear-gradient(135deg, #0E3107 0%, #061804 52%, #000000 100%);
+    }
+  </style>
+</head>
+<body>
+
+<div class="app-container">
+
+  <!-- ==================== POP-UP NOTIFIKASI BERHASIL SIMPAN ==================== -->
+  <div id="popup-sukses" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center px-6">
+    <div class="popup-animate bg-white w-full max-w-[330px] rounded-3xl p-6 text-center shadow-2xl border border-[#E3E7DF] space-y-3.5">
+      <div class="w-14 h-14 rounded-full bg-[#E3F5E9] text-[#146C38] mx-auto flex items-center justify-center">
+        <i data-lucide="check-circle-2" class="w-8 h-8"></i>
+      </div>
+      <div>
+        <h3 id="popup-sukses-judul" class="text-base font-extrabold text-[#162219]">Berhasil Disimpan!</h3>
+        <p id="popup-sukses-pesan" class="text-xs text-[#5A685E] mt-1 leading-relaxed">
+          Data hasil panen dan transaksi penjualan telah tersimpan ke database cloud.
+        </p>
+      </div>
+      <button type="button" onclick="tutupPopupSukses()" class="w-full py-2.5 bg-[#0D321E] hover:bg-[#16472C] text-white font-bold text-xs rounded-xl transition">
+        Oke, Baik
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 1. LAYAR LOGIN (ADMIN, PEKERJA, PARTNER) ==================== -->
+  <section id="login-screen" class="min-h-screen bg-hijau-hitam px-6 py-10 flex flex-col justify-center">
+    <div class="text-center mb-7">
+      <div class="w-16 h-16 bg-black/35 border border-[#3E7A2E]/50 rounded-2xl mx-auto flex items-center justify-center mb-4 shadow-md">
+        <i data-lucide="leaf" class="w-8 h-8 text-[#D8F3DC]"></i>
+      </div>
+      <h1 class="text-2xl font-extrabold text-white tracking-tight">Alpukat Senang Senang</h1>
+      <p class="text-xs text-[#B7E4C7] mt-1">Sistem Manajemen Perkebunan Alpukat</p>
+    </div>
+
+    <form onsubmit="prosesLoginEmail(event)" autocomplete="off" class="bg-white rounded-3xl p-6 shadow-xl space-y-4">
+      <div class="text-center">
+        <h2 class="text-lg font-extrabold text-[#162219]">Login Pengguna</h2>
+        <p class="text-xs text-[#5A685E] mt-1 leading-relaxed">
+          Masuk dengan akun Pemilik Kebun, Pekerja Lapangan, atau Partner (Lihat Saja)
+        </p>
+      </div>
+
+      <!-- Kotak Peringatan Error jika Email / Password Salah -->
+      <div id="login-error-box" class="hidden bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
+        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+        <span id="login-error-text">Email atau password salah. Silakan periksa kembali.</span>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-[#162219] mb-1.5">Email</label>
+        <div class="relative">
+          <i data-lucide="mail" class="w-4 h-4 text-[#6B7A6F] absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input type="email" id="login-email" name="user_email_kebun" autocomplete="off"
+            placeholder="admin@kebun.id / partner@kebun.id" required
+            class="w-full pl-10 pr-3.5 py-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-xs font-medium text-[#162219] focus:outline-none focus:border-[#1B3B28] focus:bg-white">
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-[#162219] mb-1.5">Password</label>
+        <div class="relative">
+          <i data-lucide="lock" class="w-4 h-4 text-[#6B7A6F] absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input type="password" id="login-password" name="user_pass_kebun" autocomplete="new-password"
+            placeholder="Masukkan password" required
+            class="w-full pl-10 pr-10 py-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-xs font-medium text-[#162219] focus:outline-none focus:border-[#1B3B28] focus:bg-white">
+          <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#6B7A6F] hover:text-[#162219]">
+            <i data-lucide="eye" id="icon-eye" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" class="w-full py-3 bg-[#0D321E] hover:bg-[#16472C] text-white font-bold text-xs rounded-xl shadow-sm flex items-center justify-center gap-2 transition">
+        <span>Masuk ke Aplikasi</span>
+        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+      </button>
+    </form>
+  </section>
+
+  <!-- ==================== 2. APLIKASI UTAMA (ADMIN, PEKERJA, PARTNER) ==================== -->
+  <div id="main-app" class="hidden">
+    <!-- HEADER GRADASI HIJAU HITAM -->
+    <header class="bg-hijau-hitam text-white px-5 pt-4 pb-8 rounded-b-3xl shadow-md">
+      <div class="flex justify-between items-start gap-2">
+        <div class="flex items-start gap-2">
+          <i data-lucide="trees" class="w-4 h-4 text-[#A3D9B5] mt-0.5 shrink-0"></i>
+          <div>
+            <p class="text-[11px] text-[#CBEAD5] font-medium leading-snug">Kebun Alpukat • 3 Petak</p>
+            <h1 id="header-greeting" class="text-2xl font-extrabold tracking-tight mt-1 leading-tight">Halo, Admin</h1>
+          </div>
+        </div>
+        <div class="flex flex-col items-end gap-1.5 shrink-0">
+          <button type="button" onclick="keluarKeLogin()" id="btn-role-badge"
+            class="bg-black/45 hover:bg-black/65 border border-[#3E7A2E]/60 px-3 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 transition"
+            title="Klik untuk keluar / ganti akun">
+            <i data-lucide="user-check" id="icon-role-badge" class="w-3.5 h-3.5 text-[#A3D9B5]"></i>
+            <span id="text-role-badge">Pemilik</span>
+          </button>
+          <span id="status-db-badge" class="text-[10px] text-[#B7E4C7] flex items-center gap-1.5">
+            <span id="status-db-dot" class="w-1.5 h-1.5 rounded-full bg-[#52B788]"></span>
+            <span id="status-db-text">Menghubungkan Cloud...</span>
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== TAB 1: BERANDA ==================== -->
+    <main id="tab-beranda" class="tab-content active px-4 -mt-5 space-y-4">
+      <div id="grid-kartu-kas" class="grid grid-cols-2 gap-3">
+        <div class="bg-white p-3.5 rounded-2xl border border-[#E3E7DF] shadow-2xs">
+          <div class="flex items-center justify-between">
+            <p id="label-kartu-penjualan" class="text-[11px] text-[#5A685E] font-medium">Total Penjualan</p>
+            <i data-lucide="banknote" class="w-4 h-4 text-[#1B3B28]"></i>
+          </div>
+          <p id="dash-omzet" class="text-lg font-extrabold text-[#162219] mt-1.5">Rp 0</p>
+          <span class="inline-block mt-1.5 text-[10px] bg-[#E3F5E9] text-[#146C38] font-bold px-2 py-0.5 rounded-md">Kas Masuk</span>
+        </div>
+
+        <div id="card-saldo-kas" class="bg-white p-3.5 rounded-2xl border border-[#E3E7DF] shadow-2xs">
+          <div class="flex items-center justify-between">
+            <p class="text-[11px] text-[#5A685E] font-medium">Saldo Kas Bersih</p>
+            <i data-lucide="wallet" class="w-4 h-4 text-[#146C38]"></i>
+          </div>
+          <p id="dash-laba" class="text-lg font-extrabold text-[#146C38] mt-1.5">Rp 0</p>
+          <span class="inline-block mt-1.5 text-[10px] bg-[#FBF2D5] text-[#9A6700] font-bold px-2 py-0.5 rounded-md">Laba Bersih</span>
+        </div>
+      </div>
+
+      <!-- Info Khusus Mode Partner -->
+      <div id="banner-mode-partner" class="hidden bg-[#EEF6FF] border border-[#BFDBFE] p-3.5 rounded-2xl flex items-center gap-2.5 text-[#1E40AF]">
+        <i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
+        <p class="text-[11px] font-semibold leading-snug">
+          Anda masuk dalam <strong>Mode Partner (Hanya Lihat)</strong>. Anda dapat memantau saldo, penjualan, dan grade alpukat secara real-time tanpa mengubah data.
+        </p>
+      </div>
+
+      <!-- Jadwal Perawatan -->
+      <div class="bg-[#FBF5E6] border border-[#EFE2C4] p-4 rounded-2xl space-y-3">
+        <div class="flex justify-between items-center">
+          <div class="flex items-center gap-1.5 text-[#8A5300]">
+            <i data-lucide="calendar-clock" class="w-4 h-4"></i>
+            <span class="text-xs font-extrabold">Jadwal Perawatan</span>
+          </div>
+          <button type="button" id="btn-catat-perawatan-beranda" onclick="switchTab('pohon')" class="text-[11px] font-bold text-[#8A5300] hover:underline flex items-center gap-1">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Catat Perawatan
+          </button>
+        </div>
+        <div id="list-jadwal-beranda" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Banner Scan Kualitas Alpukat (AI) -->
+      <div id="banner-scan-ai" class="bg-hijau-hitam text-white p-4 rounded-2xl shadow-sm flex items-center justify-between gap-3">
+        <div class="space-y-2">
+          <div>
+            <h3 class="font-extrabold text-base leading-snug">Scan Kualitas Alpukat (AI)</h3>
+            <p class="text-[11px] text-[#CBEAD5] mt-1 leading-relaxed">
+              Foto buah di pohon untuk deteksi otomatis Grade A, B, atau C.
+            </p>
+          </div>
+          <button type="button" onclick="switchTab('kamera')" class="bg-white text-[#162219] font-bold text-xs px-3.5 py-2 rounded-xl inline-flex items-center gap-1.5 shadow-2xs">
+            <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+            <span>Buka Kamera AI</span>
+          </button>
+        </div>
+        <div class="w-12 h-12 rounded-2xl bg-black/35 border border-[#3E7A2E]/50 flex items-center justify-center shrink-0">
+          <i data-lucide="scan-line" class="w-6 h-6 text-[#A3D9B5]"></i>
+        </div>
+      </div>
+
+      <!-- Riwayat Scan Kualitas Buah -->
+      <div class="bg-white p-4 rounded-2xl border border-[#E3E7DF] space-y-2.5">
+        <div class="flex justify-between items-center">
+          <h3 class="font-extrabold text-xs text-[#162219]">Riwayat Scan Kualitas Buah</h3>
+          <button type="button" id="btn-hapus-semua-scan" onclick="hapusSemuaRiwayatScan()" class="text-[10px] font-bold text-[#B91C1C] bg-[#FEE2E2] hover:bg-[#FECACA] px-2.5 py-1 rounded-lg inline-flex items-center gap-1">
+            <i data-lucide="trash-2" class="w-3 h-3"></i>
+            <span>Hapus Semua</span>
+          </button>
+        </div>
+        <div id="riwayat-grading-list" class="space-y-2 text-xs"></div>
+      </div>
+
+      <!-- Backup Excel & Sinkronisasi Cloud (Khusus Admin) -->
+      <div id="box-backup-admin" class="bg-white p-4 rounded-2xl border border-[#E3E7DF] space-y-3">
+        <div class="flex justify-between items-start">
+          <div>
+            <h3 class="font-extrabold text-xs text-[#162219]">Backup Excel & Sinkronisasi Cloud</h3>
+            <p class="text-[11px] text-[#5A685E] mt-0.5">Unduh seluruh data kebun langsung ke file Excel (.xlsx)</p>
+          </div>
+          <i data-lucide="file-spreadsheet" class="w-4 h-4 text-[#146C38]"></i>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" onclick="exportSemuaDataKeExcel()" class="bg-[#0D321E] hover:bg-[#16472C] text-white font-bold py-2.5 rounded-xl text-xs inline-flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>Backup Excel</span>
+          </button>
+          <button type="button" onclick="muatDataDariSupabase(true)" class="bg-[#F2F4EF] hover:bg-[#E5E9E0] text-[#162219] font-bold py-2.5 rounded-xl text-xs inline-flex items-center justify-center gap-1.5 border border-[#DCE1D8] transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Refresh Cloud</span>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== TAB 2: 3 PETAK (105 POHON) ==================== -->
+    <main id="tab-pohon" class="tab-content px-4 pt-4 space-y-3.5">
+      <div class="flex justify-between items-start gap-2">
+        <div>
+          <h2 class="font-extrabold text-lg text-[#162219]">3 Petak</h2>
+          <p class="text-xs text-[#5A685E]">Pantau fase tanaman, estimasi panen & perawatan</p>
+        </div>
+        <button type="button" id="btn-scan-qr-petak" onclick="simulasiScanQR()" class="bg-[#0D321E] text-white text-xs font-bold px-3 py-2 rounded-xl inline-flex items-center gap-1.5 shrink-0">
+          <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+          <span>Scan QR</span>
+        </button>
+      </div>
+
+      <div id="container-kartu-petak" class="space-y-3"></div>
+
+      <!-- Form Catat Perawatan & Jadwal Berikutnya -->
+      <form id="form-catat-perawatan" onsubmit="simpanPerawatan(event)" class="bg-white p-4 rounded-2xl border border-[#E3E7DF] space-y-3">
+        <div class="flex items-center gap-1.5 text-[#162219]">
+          <i data-lucide="plus-circle" class="w-4 h-4 text-[#1B3B28]"></i>
+          <h3 class="font-extrabold text-xs">Catat Perawatan & Jadwal Berikutnya</h3>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-[#5A685E] mb-1">Petak / Pohon</label>
+            <select id="jadwal-petak" class="w-full p-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-xs font-semibold">
+              <option value="Petak 1 (Aligator)">Petak 1 (Aligator)</option>
+              <option value="Petak 2 (Miki)">Petak 2 (Miki)</option>
+              <option value="Petak 3 (Mentega)">Petak 3 (Mentega)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-[#5A685E] mb-1">Jenis Kegiatan</label>
+            <select id="jadwal-jenis" class="w-full p-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-xs font-semibold">
+              <option value="Pemupukan NPK / KCL">Pemupukan NPK / KCL</option>
+              <option value="Penyemprotan Hama">Penyemprotan Hama</option>
+              <option value="Pemangkasan Ranting">Pemangkasan Ranting</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-[#5A685E] mb-1">Tanggal Pelaksanaan (Berikutnya +30 hari)</label>
+          <input type="date" id="jadwal-tanggal" class="w-full p-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-xs font-semibold" required>
+        </div>
+        <button type="submit" class="w-full bg-[#0D321E] text-white font-bold py-3 rounded-xl text-xs">
+          Simpan Riwayat & Jadwal
+        </button>
+      </form>
+    </main>
+
+    <!-- ==================== TAB 3: SCAN KUALITAS ALPUKAT (AI) ==================== -->
+    <main id="tab-kamera" class="tab-content px-4 pt-4 space-y-3.5">
+      <div>
+        <h2 class="font-extrabold text-lg text-[#162219]">Scan Kualitas Alpukat (AI)</h2>
+        <p class="text-xs text-[#5A685E]">Pilih petak & nomor pohon (01–35), lalu arahkan kamera atau unggah foto buah.</p>
+      </div>
+
+      <div class="bg-white p-3.5 rounded-2xl border border-[#E3E7DF] space-y-2.5">
+        <div class="grid grid-cols-3 gap-2">
+          <div class="col-span-2">
+            <label class="block text-[11px] font-bold text-[#162219] mb-1">1. Pilih Petak (35 Pohon)</label>
+            <select id="select-petak-kamera" onchange="updateInfoVarietas()" class="w-full p-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-xs font-bold">
+              <option value="aligator">Petak 1 - Full Aligator</option>
+              <option value="miki">Petak 2 - Full Miki</option>
+              <option value="mentega">Petak 3 - Full Mentega</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-[#162219] mb-1">2. No. Pohon</label>
+            <select id="select-nomor-pohon" class="w-full p-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-xs font-bold"></select>
+          </div>
+        </div>
+
+        <div id="info-standar-varietas" class="bg-[#E8F3EC] border border-[#C6E0D0] p-3 rounded-xl text-[11px] text-[#143D25] leading-relaxed">
+          <strong>Acuan AI Petak 1 (Aligator):</strong> Matang ditandai kulit <u>hijau tidak mengkilap (doff)</u> & mulus. Masuk <strong>Grade A</strong> jika bebas busuk dan estimasi bobot minimal <strong>1 kg/buah</strong>.
+        </div>
+      </div>
+
+      <!-- Area Kamera -->
+      <div class="bg-[#14231A] rounded-2xl overflow-hidden relative aspect-[4/3] flex items-center justify-center border border-[#2C4736]">
+        <video id="video-kamera" autoplay playsinline class="w-full h-full object-cover hidden"></video>
+        <canvas id="canvas-foto" class="w-full h-full object-cover hidden"></canvas>
+
+        <div id="kamera-placeholder" class="text-center p-6 text-[#CBEAD5]">
+          <i data-lucide="camera" class="w-10 h-10 mx-auto mb-2 text-[#80B996]"></i>
+          <p class="text-xs leading-relaxed">Klik <strong>Aktifkan Kamera</strong> atau <strong>Pilih Foto Galeri</strong> untuk mulai memindai buah.</p>
+        </div>
+
+        <div class="absolute inset-7 border-2 border-dashed border-[#80B996]/80 rounded-2xl pointer-events-none flex items-end justify-center pb-2.5">
+          <span class="bg-black/75 text-white text-[10px] font-semibold px-3 py-1 rounded-lg">Posisikan 1 buah alpukat di kotak</span>
+        </div>
+      </div>
+
+      <!-- Tombol Aktifkan Kamera & Scan Buah -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" onclick="aktifkanKamera()" class="bg-white border border-[#DCE1D8] text-[#162219] font-bold py-2.5 rounded-xl text-xs inline-flex items-center justify-center gap-1.5">
+          <i data-lucide="video" class="w-4 h-4"></i>
+          <span>Aktifkan Kamera</span>
+        </button>
+        <button type="button" onclick="ambilFotoDanAnalisis()" class="bg-[#0D321E] text-white font-bold py-2.5 rounded-xl text-xs inline-flex items-center justify-center gap-1.5 shadow-2xs">
+          <i data-lucide="scan" class="w-4 h-4"></i>
+          <span>Scan Buah</span>
+        </button>
+      </div>
+
+      <!-- Opsi Unggah Foto Buah -->
+      <div>
+        <input type="file" id="input-upload-foto" accept="image/*" onchange="prosesUploadFoto(event)" class="hidden">
+        <button type="button" onclick="document.getElementById('input-upload-foto').click()" class="w-full bg-[#E8F3EC] hover:bg-[#DCECE2] border border-[#C6E0D0] text-[#0D321E] font-bold py-2.5 rounded-xl text-xs inline-flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="image-plus" class="w-4 h-4"></i>
+          <span>Upload Foto Buah dari Galeri (Auto-Scan AI)</span>
+        </button>
+      </div>
+
+      <!-- Peringatan Foto Buram -->
+      <div id="peringatan-buram-box" class="hidden bg-[#FEF3C7] border border-[#F59E0B] p-4 rounded-2xl space-y-2 text-center">
+        <i data-lucide="alert-triangle" class="w-7 h-7 text-[#B45309] mx-auto"></i>
+        <h3 class="font-extrabold text-[#92400E] text-xs">Foto yang di-scan buram / kurang jelas</h3>
+        <p class="text-[11px] text-[#78350F] leading-relaxed">
+          Kamera mendeteksi gambar buram atau kurang fokus sehingga tekstur kulit alpukat tidak terbaca. Silakan foto ulang dengan posisi stabil.
+        </p>
+        <button type="button" onclick="resetTampilanScan()" class="w-full bg-[#B45309] text-white font-bold py-2 rounded-xl text-xs inline-flex items-center justify-center gap-1.5">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>Foto Ulang</span>
+        </button>
+      </div>
+
+      <!-- Kotak Hasil Identifikasi AI -->
+      <div id="hasil-ai-box" class="hidden bg-white p-4 rounded-2xl border-2 border-[#1B7A43] space-y-2.5">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-extrabold text-[#162219]" id="hasil-ai-pohon">Petak 1 • Pohon 01</span>
+          <span id="hasil-ai-badge" class="bg-[#E3F5E9] text-[#146C38] font-extrabold text-[11px] px-2.5 py-1 rounded-lg">GRADE A (SUPER)</span>
+        </div>
+        <p class="text-xs text-[#4A574E] leading-relaxed" id="hasil-ai-deskripsi">
+          Hasil analisis akan muncul setelah proses scan selesai.
+        </p>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button type="button" onclick="resetTampilanScan()" class="bg-[#F2F4EF] border border-[#DCE1D8] text-[#162219] font-bold py-2.5 rounded-xl text-xs inline-flex items-center justify-center gap-1.5">
+            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+            <span>Scan Lagi</span>
+          </button>
+          <button type="button" onclick="simpanHasilGrading()" class="bg-[#146C38] text-white font-bold py-2.5 rounded-xl text-xs inline-flex items-center justify-center gap-1.5">
+            <i data-lucide="save" class="w-3.5 h-3.5"></i>
+            <span>Simpan Riwayat</span>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== TAB 4: PANEN & KAS ==================== -->
+    <main id="tab-panen" class="tab-content px-4 pt-4 space-y-4">
+      <div>
+        <h2 id="judul-tab-panen" class="font-extrabold text-lg text-[#162219]">Panen & Transaksi Keuangan</h2>
+        <p id="subjudul-tab-panen" class="text-xs text-[#5A685E]">Catat hasil panen (Grade A/B/C), penjualan & pengeluaran pupuk/upah</p>
+      </div>
+
+      <!-- Rincian Penjualan & Kas -->
+      <div class="bg-white p-4 rounded-2xl border border-[#E3E7DF] space-y-3">
+        <div class="flex justify-between items-center">
+          <h3 id="label-rincian-jual" class="font-extrabold text-xs text-[#162219]">Rincian Penjualan & Kas</h3>
+          <span id="badge-total-penjualan" class="text-[11px] font-extrabold text-[#146C38] bg-[#E3F5E9] px-2.5 py-1 rounded-lg">Total: Rp 0</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-[#EBF6EF] border border-[#CFE8D7] p-2.5 rounded-xl">
+            <p class="text-[10px] font-bold text-[#146C38]">Aligator</p>
+            <p class="text-xs font-extrabold text-[#162219] mt-0.5" id="sales-petak-1">Rp 0</p>
+          </div>
+          <div class="bg-[#EEF4F0] border border-[#D5E2DA] p-2.5 rounded-xl">
+            <p class="text-[10px] font-bold text-[#1B3B28]">Miki</p>
+            <p class="text-xs font-extrabold text-[#162219] mt-0.5" id="sales-petak-2">Rp 0</p>
+          </div>
+          <div class="bg-[#F3ECEA] border border-[#E2D4D0] p-2.5 rounded-xl">
+            <p class="text-[10px] font-bold text-[#5C3A32]">Mentega</p>
+            <p class="text-xs font-extrabold text-[#162219] mt-0.5" id="sales-petak-3">Rp 0</p>
+          </div>
+        </div>
+        <div id="baris-saldo-admin" class="pt-2 border-t border-[#ECEFE9] flex justify-between items-center text-xs">
+          <span class="text-[#B91C1C] font-semibold">Keluar: <strong id="total-biaya-pupuk">Rp 0</strong></span>
+          <span class="text-[#146C38] font-bold">Saldo: <strong id="saldo-kas-tab">Rp 0</strong></span>
+        </div>
+      </div>
+
+      <!-- 1. Catat Hasil Panen & Penjualan -->
+      <form id="form-panen-penjualan" onsubmit="simpanDataPanen(event)" class="bg-white p-4 rounded-2xl border border-[#E3E7DF] space-y-3">
+        <div class="flex items-center gap-1.5 text-[#1B3B28]">
+          <i data-lucide="store" class="w-4 h-4"></i>
+          <h3 class="font-extrabold text-xs">1. Catat Hasil Panen & Penjualan</h3>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-bold text-[#5A685E] mb-1">Sumber Panen / Penjualan</label>
+          <select id="panen-petak" onchange="toggleInputTimbangan()" class="w-full p-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-xs font-semibold">
+            <option value="1">Per Petak: Petak 1 - Full Aligator</option>
+            <option value="2">Per Petak: Petak 2 - Full Miki</option>
+            <option value="3">Per Petak: Petak 3 - Full Mentega</option>
+            <option value="all">Total Penjualan Keseluruhan (Gabungan)</option>
+          </select>
+        </div>
+
+        <div id="box-timbangan-grade" class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-[#146C38] mb-1">Grade A (Kg)</label>
+            <input type="number" id="berat-a" value="40" min="0" step="0.1" oninput="hitungOtomatisPenjualan()" class="w-full p-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-sm font-extrabold">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-[#9A6700] mb-1">Grade B (Kg)</label>
+            <input type="number" id="berat-b" value="15" min="0" step="0.1" oninput="hitungOtomatisPenjualan()" class="w-full p-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-sm font-extrabold">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-[#B91C1C] mb-1">Grade C (Kg)</label>
+            <input type="number" id="berat-c" value="5" min="0" step="0.1" oninput="hitungOtomatisPenjualan()" class="w-full p-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-sm font-extrabold">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-bold text-[#5A685E] mb-1">Nominal Total Penjualan (Rp)</label>
+          <input type="number" id="input-total-penjualan" value="1585000" min="0" class="w-full p-2.5 bg-[#E8F5ED] border border-[#B7DFC6] rounded-xl text-sm font-extrabold text-[#14532D]" required>
+        </div>
+
+        <button type="submit" class="w-full bg-[#0D321E] text-white font-bold py-3 rounded-xl text-xs inline-flex items-center justify-center gap-1.5">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Simpan Panen & Penjualan</span>
+        </button>
+      </form>
+
+      <!-- 2. Catat Pengeluaran (Khusus Admin) -->
+      <form id="form-pengeluaran" onsubmit="simpanPengeluaranKeuangan(event)" class="bg-white p-4 rounded-2xl border border-[#E3E7DF] space-y-3">
+        <div class="flex items-center gap-1.5 text-[#B91C1C]">
+          <i data-lucide="receipt" class="w-4 h-4"></i>
+          <h3 class="font-extrabold text-xs">2. Catat Pengeluaran (Pupuk / Upah)</h3>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-[#5A685E] mb-1">Kategori</label>
+            <select id="kategori-pengeluaran" class="w-full p-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-xs font-semibold">
+              <option value="Pembelian Pupuk">Pembelian Pupuk</option>
+              <option value="Upah Pekerja">Upah Pekerja</option>
+              <option value="Obat Hama & Alat">Obat Hama & Alat</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-[#5A685E] mb-1">Untuk Petak</label>
+            <select id="pupuk-petak" class="w-full p-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-xs font-semibold">
+              <option>Semua Petak (1, 2, 3)</option>
+              <option>Petak 1 (Aligator)</option>
+              <option>Petak 2 (Miki)</option>
+              <option>Petak 3 (Mentega)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-[#5A685E] mb-1">Keterangan</label>
+            <input type="text" id="keterangan-biaya" placeholder="Pupuk NPK 2 Karung" class="w-full p-2.5 bg-[#F4F5F0] border border-[#DCE1D8] rounded-xl text-xs" required>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-[#B91C1C] mb-1">Nominal (Rp)</label>
+            <input type="number" id="harga-pupuk" placeholder="350000" min="1000" class="w-full p-2.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl text-xs font-extrabold text-[#991B1B]" required>
+          </div>
+        </div>
+        <button type="submit" class="w-full bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold py-3 rounded-xl text-xs inline-flex items-center justify-center gap-1.5">
+          <i data-lucide="minus" class="w-4 h-4"></i>
+          <span>Simpan Pengeluaran</span>
+        </button>
+      </form>
+
+      <!-- Riwayat Transaksi Keuangan -->
+      <div class="bg-white p-4 rounded-2xl border border-[#E3E7DF] space-y-2.5">
+        <h3 id="judul-riwayat-keu" class="font-extrabold text-xs text-[#162219]">Riwayat Transaksi Keuangan</h3>
+        <div id="list-panen-tersimpan" class="space-y-2 text-xs"></div>
+      </div>
+    </main>
+
+    <!-- ==================== BOTTOM NAVIGATION BAR ==================== -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[412px] bg-white border-t border-[#E3E7DF] px-3 py-2 flex justify-around items-center z-50">
+      <button type="button" onclick="switchTab('beranda')" id="nav-beranda" class="nav-btn text-[#1B3B28] font-bold flex flex-col items-center gap-1 text-[11px]">
+        <i data-lucide="home" class="w-5 h-5"></i>
+        <span>Beranda</span>
+      </button>
+
+      <button type="button" onclick="switchTab('pohon')" id="nav-pohon" class="nav-btn text-[#6B7A6F] font-semibold flex flex-col items-center gap-1 text-[11px]">
+        <i data-lucide="trees" class="w-5 h-5"></i>
+        <span>3 Petak</span>
+      </button>
+
+      <button type="button" onclick="switchTab('kamera')" id="nav-kamera" class="nav-btn -mt-6 w-14 h-14 bg-[#0D321E] text-white rounded-full shadow-lg border-4 border-[#F6F7F2] flex items-center justify-center">
+        <i data-lucide="camera" class="w-6 h-6"></i>
+      </button>
+
+      <button type="button" onclick="switchTab('panen')" id="nav-panen" class="nav-btn text-[#6B7A6F] font-semibold flex flex-col items-center gap-1 text-[11px]">
+        <i data-lucide="scale" class="w-5 h-5"></i>
+        <span>Panen & Kas</span>
+      </button>
+    </nav>
+  </div>
+</div>
+
+<script>
+  // =========================================================================
+  // 1. KONFIGURASI SUPABASE (SUDAH TERPASANG)
+  // =========================================================================
+  const SUPABASE_URL = 'https://lbouqulqjsdfcnfksmfg.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_maQBjpNlf92i8SKRc-ZiLQ_U74IAmhu';
+
+  const isSupabaseConfigured =
+    SUPABASE_URL && !SUPABASE_URL.includes('URL_SUPABASE_ANDA') &&
+    SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('ANON_KEY_ANDA');
+
+  const supabaseClient = isSupabaseConfigured
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
+  let currentGrade = null;
+  let streamKamera = null;
+  let modelAI = null;
+  let currentRole = 'admin';
+
+  // ==================== DAFTAR AKUN & VALIDASI LOGIN ====================
+  const DAFTAR_AKUN = [
+    { email: 'admin@kebun.id', password: 'admin123', role: 'admin' },
+    { email: 'pekerja@kebun.id', password: 'pekerja123', role: 'pekerja' },
+    { email: 'partner@kebun.id', password: 'partner123', role: 'partner' } // Mode Partner (Read-Only)
+  ];
+
+  // Data default cadangan untuk petak jika tabel petak_pohon di Supabase belum diisi
+  const defaultPetak = [
+    { id_petak: 1, kode_petak: 'PETAK 1', kode_pohon: 'A-01 s/d A-35', varietas: 'Full Alpukat Aligator', kode_var: 'aligator', kriteria: 'Matang: Hijau tidak mengkilap • Grade A ≥ 1 kg/buah', status_fase: 'siap', estimasi_berat_kg: 420, perkiraan_tgl_panen: 'Bulan Ini', badge_bg: 'bg-[#E3F5E9] text-[#146C38]' },
+    { id_petak: 2, kode_petak: 'PETAK 2', kode_pohon: 'B-01 s/d B-35', varietas: 'Full Alpukat Miki', kode_var: 'miki', kriteria: 'Matang: Hijau tua doff • Grade A ≥ 450 gr/buah', status_fase: 'berbunga', estimasi_berat_kg: 280, perkiraan_tgl_panen: 'Est. Jun 2027', badge_bg: 'bg-[#E6EFE9] text-[#1B3B28]' },
+    { id_petak: 3, kode_petak: 'PETAK 3', kode_pohon: 'C-01 s/d C-35', varietas: 'Full Alpukat Mentega', kode_var: 'mentega', kriteria: 'Matang: Kulit berubah keunguan • Grade A ≥ 350 gr', status_fase: 'siap', estimasi_berat_kg: 360, perkiraan_tgl_panen: 'Bulan Ini', badge_bg: 'bg-[#4E342E] text-white' }
+  ];
+
+  let db = {
+    petak_pohon: JSON.parse(JSON.stringify(defaultPetak)),
+    riwayat_perawatan: [],
+    riwayat_scan: [],
+    transaksi_keuangan: []
+  };
+
+  // Muat Model AI MobileNet
+  (async function initMobileNet() {
+    try {
+      if (window.mobilenet) {
+        modelAI = await mobilenet.load({ version: 2, alpha: 0.5 });
+      }
+    } catch (e) {}
+  })();
+
+  // ==================== MUAT DATA DARI SUPABASE ====================
+  function setStatusCloud(aktif, pesan) {
+    const dot = document.getElementById('status-db-dot');
+    const txt = document.getElementById('status-db-text');
+    if (!dot || !txt) return;
+    dot.className = aktif
+      ? 'w-1.5 h-1.5 rounded-full bg-[#52B788]'
+      : 'w-1.5 h-1.5 rounded-full bg-[#F59E0B]';
+    txt.innerText = pesan;
+  }
+
+  async function muatDataDariSupabase(tampilkanNotif = false) {
+    if (!supabaseClient) {
+      setStatusCloud(false, 'Isi URL & Key Supabase');
+      renderSemuaTampilan();
+      return;
+    }
+
+    try {
+      setStatusCloud(true, 'Menyinkronkan...');
+      const [resPetak, resRawat, resScan, resKeu] = await Promise.all([
+        supabaseClient.from('petak_pohon').select('*'),
+        supabaseClient.from('riwayat_perawatan').select('*'),
+        supabaseClient.from('riwayat_scan').select('*'),
+        supabaseClient.from('transaksi_keuangan').select('*')
+      ]);
+
+      if (resPetak.data && resPetak.data.length > 0) {
+        db.petak_pohon = resPetak.data.sort((a, b) => (a.id_petak || 0) - (b.id_petak || 0));
+      } else {
+        db.petak_pohon = JSON.parse(JSON.stringify(defaultPetak));
+      }
+
+      if (!resRawat.error) {
+        db.riwayat_perawatan = (resRawat.data || []).sort((a, b) => {
+          const idA = a.id_rawat ?? a.id_perawatan ?? a.id ?? 0;
+          const idB = b.id_rawat ?? b.id_perawatan ?? b.id ?? 0;
+          return idB - idA;
+        });
+      }
+
+      if (!resScan.error) {
+        db.riwayat_scan = (resScan.data || []).sort((a, b) => (b.id_scan || 0) - (a.id_scan || 0));
+      }
+
+      if (!resKeu.error) {
+        db.transaksi_keuangan = (resKeu.data || []).sort((a, b) => (b.id_transaksi || 0) - (a.id_transaksi || 0));
+      }
+
+      setStatusCloud(true, 'Supabase Cloud Aktif');
+      renderSemuaTampilan();
+
+      if (tampilkanNotif) {
+        tampilkanPopupSukses('Data Tersinkronisasi!', 'Seluruh data terbaru dari Supabase berhasil dimuat.');
+      }
+    } catch (err) {
+      console.error('Gagal memuat data Supabase:', err);
+      setStatusCloud(false, 'Koneksi Cloud Gagal');
+      renderSemuaTampilan();
+    }
+  }
+
+  // ==================== FUNGSI POP-UP BERHASIL SIMPAN ====================
+  function tampilkanPopupSukses(judul, pesan) {
+    document.getElementById('popup-sukses-judul').innerText = judul;
+    document.getElementById('popup-sukses-pesan').innerText = pesan;
+    document.getElementById('popup-sukses').classList.remove('hidden');
+    lucide.createIcons();
+  }
+
+  function tutupPopupSukses() {
+    document.getElementById('popup-sukses').classList.add('hidden');
+  }
+
+  function togglePasswordVisibility() {
+    const pwd = document.getElementById('login-password');
+    const icon = document.getElementById('icon-eye');
+    if (pwd.type === 'password') {
+      pwd.type = 'text';
+      icon.setAttribute('data-lucide', 'eye-off');
+    } else {
+      pwd.type = 'password';
+      icon.setAttribute('data-lucide', 'eye');
+    }
+    lucide.createIcons();
+  }
+
+  async function prosesLoginEmail(e) {
+    e.preventDefault();
+    const emailInput = document.getElementById('login-email').value.trim().toLowerCase();
+    const passInput = document.getElementById('login-password').value;
+    const errorBox = document.getElementById('login-error-box');
+    const errorText = document.getElementById('login-error-text');
+
+    const akunCocok = DAFTAR_AKUN.find(
+      akun => akun.email === emailInput && akun.password === passInput
+    );
+
+    if (!akunCocok) {
+      errorText.innerText = 'Email atau password salah! Akses masuk ditolak.';
+      errorBox.classList.remove('hidden');
+      document.getElementById('login-password').value = '';
+      lucide.createIcons();
+      return;
+    }
+
+    errorBox.classList.add('hidden');
+    currentRole = akunCocok.role;
+
+    document.getElementById('login-screen').classList.add('hidden');
+    document.getElementById('main-app').classList.remove('hidden');
+
+    terapkanHakAksesRole();
+    await muatDataDariSupabase();
+    switchTab('beranda');
+  }
+
+  function terapkanHakAksesRole() {
+    const greeting = document.getElementById('header-greeting');
+    const roleText = document.getElementById('text-role-badge');
+    const roleIcon = document.getElementById('icon-role-badge');
+    const gridKas = document.getElementById('grid-kartu-kas');
+    const cardSaldo = document.getElementById('card-saldo-kas');
+    const labelPenjualan = document.getElementById('label-kartu-penjualan');
+    const boxBackup = document.getElementById('box-backup-admin');
+    const bannerPartner = document.getElementById('banner-mode-partner');
+    const bannerScanAI = document.getElementById('banner-scan-ai');
+    const btnCatatPerawatanBeranda = document.getElementById('btn-catat-perawatan-beranda');
+    const btnHapusSemuaScan = document.getElementById('btn-hapus-semua-scan');
+    const btnScanQR = document.getElementById('btn-scan-qr-petak');
+    const formCatatPerawatan = document.getElementById('form-catat-perawatan');
+    const formPanenPenjualan = document.getElementById('form-panen-penjualan');
+    const formPengeluaran = document.getElementById('form-pengeluaran');
+    const barisSaldo = document.getElementById('baris-saldo-admin');
+    const navKamera = document.getElementById('nav-kamera');
+    const judulPanen = document.getElementById('judul-tab-panen');
+    const subjudulPanen = document.getElementById('subjudul-tab-panen');
+    const labelRincian = document.getElementById('label-rincian-jual');
+    const judulRiwayatKeu = document.getElementById('judul-riwayat-keu');
+
+    if (currentRole === 'admin') {
+      greeting.innerText = 'Halo, Admin';
+      roleText.innerText = 'Pemilik';
+      roleIcon.setAttribute('data-lucide', 'user-check');
+
+      gridKas.className = 'grid grid-cols-2 gap-3';
+      cardSaldo.classList.remove('hidden');
+      labelPenjualan.innerText = 'Total Penjualan';
+      boxBackup.classList.remove('hidden');
+      bannerPartner.classList.add('hidden');
+      bannerScanAI.classList.remove('hidden');
+      btnCatatPerawatanBeranda.classList.remove('hidden');
+      btnHapusSemuaScan.classList.remove('hidden');
+      btnScanQR.classList.remove('hidden');
+      formCatatPerawatan.classList.remove('hidden');
+      formPanenPenjualan.classList.remove('hidden');
+      formPengeluaran.classList.remove('hidden');
+      barisSaldo.classList.remove('hidden');
+      navKamera.classList.remove('hidden');
+
+      judulPanen.innerText = 'Panen & Transaksi Keuangan';
+      subjudulPanen.innerText = 'Catat hasil panen (Grade A/B/C), penjualan & pengeluaran pupuk/upah';
+      labelRincian.innerText = 'Rincian Penjualan & Kas';
+      judulRiwayatKeu.innerText = 'Riwayat Transaksi Keuangan';
+
+    } else if (currentRole === 'partner') {
+      greeting.innerText = 'Halo, Partner';
+      roleText.innerText = 'Partner (Lihat)';
+      roleIcon.setAttribute('data-lucide', 'eye');
+
+      // Partner bisa melihat Saldo Kas Bersih & Total Penjualan, tapi semua form & tombol edit/hapus disembunyikan
+      gridKas.className = 'grid grid-cols-2 gap-3';
+      cardSaldo.classList.remove('hidden');
+      labelPenjualan.innerText = 'Total Penjualan';
+      boxBackup.classList.add('hidden');
+      bannerPartner.classList.remove('hidden');
+      bannerScanAI.classList.add('hidden');
+      btnCatatPerawatanBeranda.classList.add('hidden');
+      btnHapusSemuaScan.classList.add('hidden');
+      btnScanQR.classList.add('hidden');
+      formCatatPerawatan.classList.add('hidden');
+      formPanenPenjualan.classList.add('hidden');
+      formPengeluaran.classList.add('hidden');
+      barisSaldo.classList.remove('hidden');
+      navKamera.classList.add('hidden');
+
+      judulPanen.innerText = 'Laporan Panen & Saldo Kas';
+      subjudulPanen.innerText = 'Mode Partner (Hanya Lihat) — Pantau penjualan dan saldo kebun secara real-time';
+      labelRincian.innerText = 'Rincian Penjualan & Kas';
+      judulRiwayatKeu.innerText = 'Riwayat Transaksi Keuangan';
+
+    } else {
+      // Pekerja Kebun
+      greeting.innerText = 'Halo, Pekerja Kebun';
+      roleText.innerText = 'Pekerja';
+      roleIcon.setAttribute('data-lucide', 'hard-hat');
+
+      gridKas.className = 'grid grid-cols-1';
+      cardSaldo.classList.add('hidden');
+      labelPenjualan.innerText = 'Total Penjualan Panen';
+      boxBackup.classList.add('hidden');
+      bannerPartner.classList.add('hidden');
+      bannerScanAI.classList.remove('hidden');
+      btnCatatPerawatanBeranda.classList.remove('hidden');
+      btnHapusSemuaScan.classList.remove('hidden');
+      btnScanQR.classList.remove('hidden');
+      formCatatPerawatan.classList.remove('hidden');
+      formPanenPenjualan.classList.remove('hidden');
+      formPengeluaran.classList.add('hidden');
+      barisSaldo.classList.add('hidden');
+      navKamera.classList.remove('hidden');
+
+      judulPanen.innerText = 'Panen & Penjualan';
+      subjudulPanen.innerText = 'Catat hasil panen (Grade A/B/C) & penjualan per petak';
+      labelRincian.innerText = 'Rincian Penjualan';
+      judulRiwayatKeu.innerText = 'Riwayat Penjualan Panen';
+    }
+  }
+
+  function keluarKeLogin() {
+    document.getElementById('login-email').value = '';
+    document.getElementById('login-password').value = '';
+    document.getElementById('login-error-box').classList.add('hidden');
+    document.getElementById('main-app').classList.add('hidden');
+    document.getElementById('login-screen').classList.remove('hidden');
+  }
+
+  // ==================== RENDER SEMUA KOMPONEN ====================
+  function renderSemuaTampilan() {
+    renderJadwalPerawatan();
+    renderRiwayatScan();
+    renderKartuPetak();
+    renderKeuanganDanTransaksi();
+    lucide.createIcons();
+  }
+
+  function getIdRawat(item) {
+    return item.id_rawat ?? item.id_perawatan ?? item.id;
+  }
+
+  function renderJadwalPerawatan() {
+    const listJadwal = document.getElementById('list-jadwal-beranda');
+    if (db.riwayat_perawatan.length === 0) {
+      listJadwal.innerHTML = `<p class="text-xs text-[#6B7A6F] text-center py-2">Belum ada jadwal perawatan aktif.</p>`;
+      return;
+    }
+
+    const isPartner = currentRole === 'partner';
+
+    listJadwal.innerHTML = db.riwayat_perawatan.map(item => {
+      const idVal = getIdRawat(item);
+      return `
+      <div class="bg-white p-3.5 rounded-2xl border border-[#EFE2C4] space-y-2.5">
+        <div class="flex justify-between items-start gap-2">
+          <div>
+            <h4 class="font-extrabold text-[#162219] text-xs">${item.jenis_kegiatan || '-'}</h4>
+            <p class="text-[11px] text-[#5A685E] mt-0.5">${item.target || '-'} • 35 Pohon</p>
+          </div>
+          ${!isPartner ? `
+          <button type="button" onclick="hapusPerawatan(${idVal})" class="text-[#8E9B91] hover:text-[#B91C1C]">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>` : ''}
+        </div>
+
+        <div class="bg-[#F6F5F0] px-3 py-2 rounded-xl grid grid-cols-2 gap-2 text-[10px] font-mono">
+          <div>
+            <span class="text-[#5A685E]">Pelaksanaan:</span>
+            <strong class="block text-[#162219]">${item.tgl_pelaksanaan || '-'}</strong>
+          </div>
+          <div>
+            <span class="text-[#9A5B00]">Berikutnya:</span>
+            <strong class="block text-[#9A5B00]">${item.tgl_jadwal_berikutnya || '-'}</strong>
+          </div>
+        </div>
+
+        ${item.selesai
+          ? `<div class="w-full bg-[#146C38] text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5">
+               <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+               <span>Selesai (Jadwal ${item.tgl_jadwal_berikutnya || '-'})</span>
+             </div>`
+          : (!isPartner
+              ? `<button type="button" onclick="tandaiSelesaiPupuk(${idVal})" class="w-full bg-[#B45309] hover:bg-[#92400E] text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
+                   <i data-lucide="check-circle" class="w-4 h-4"></i>
+                   <span>Tandai Sudah Selesai</span>
+                 </button>`
+              : `<div class="w-full bg-[#FEF3C7] text-[#92400E] font-bold py-2 rounded-xl text-[11px] text-center">
+                   Status: Menunggu Pelaksanaan
+                 </div>`)
+        }
+      </div>`;
+    }).join('');
+  }
+
+  function renderRiwayatScan() {
+    const list = document.getElementById('riwayat-grading-list');
+    if (db.riwayat_scan.length === 0) {
+      list.innerHTML = `<p class="text-center text-[#6B7A6F] py-3">Belum ada riwayat scan kualitas buah.</p>`;
+      return;
+    }
+
+    const isPartner = currentRole === 'partner';
+
+    list.innerHTML = db.riwayat_scan.map(item => {
+      const badgeColor = item.grade === 'A'
+        ? 'bg-[#E3F5E9] text-[#146C38]'
+        : (item.grade === 'B' ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#FEE2E2] text-[#B91C1C]');
+      return `
+        <div class="flex justify-between items-center p-3 bg-[#F6F7F2] border border-[#E6EAE2] rounded-xl gap-2">
+          <div class="flex-1 min-w-0">
+            <p class="font-extrabold text-[#162219] text-xs truncate">${item.judul || '-'}</p>
+            <p class="text-[11px] text-[#5A685E] mt-0.5 line-clamp-2">${item.deskripsi || ''}</p>
+          </div>
+          <span class="${badgeColor} font-extrabold text-[10px] px-2.5 py-1 rounded-md shrink-0">Grade ${item.grade || '-'}</span>
+          ${!isPartner ? `
+          <button type="button" onclick="hapusItemRiwayatScan(${item.id_scan})" class="text-[#8E9B91] hover:text-[#B91C1C] p-1">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>` : ''}
+        </div>`;
+    }).join('');
+  }
+
+  function renderKartuPetak() {
+    const container = document.getElementById('container-kartu-petak');
+    const isPartner = currentRole === 'partner';
+
+    container.innerHTML = db.petak_pohon.map(p => {
+      let statusLabel = 'Siap Panen';
+      let statusClass = 'bg-[#E3F5E9] text-[#146C38]';
+      if (p.status_fase === 'berbunga') {
+        statusLabel = 'Mulai Berbunga';
+        statusClass = 'bg-[#FEF3C7] text-[#92400E]';
+      } else if (p.status_fase === 'muda') {
+        statusLabel = 'Berbuah Muda';
+        statusClass = 'bg-[#E0F2FE] text-[#0369A1]';
+      }
+
+      return `
+        <div class="bg-white p-4 rounded-2xl border border-[#E3E7DF] space-y-3">
+          <div class="flex justify-between items-start gap-2">
+            <div>
+              <span class="inline-block text-[10px] font-mono font-bold ${p.badge_bg || 'bg-[#E3F5E9] text-[#146C38]'} px-2 py-0.5 rounded-md">
+                ${p.kode_petak} • ${p.kode_pohon}
+              </span>
+              <h3 class="font-extrabold text-sm text-[#162219] mt-1.5">${p.varietas}</h3>
+              <p class="text-[11px] text-[#5A685E] mt-0.5">${p.kriteria}</p>
+            </div>
+            <span class="${statusClass} text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0">${statusLabel}</span>
+          </div>
+
+          <div class="bg-[#F6F7F2] p-3 rounded-xl flex justify-between items-center gap-2">
+            <div>
+              <p class="text-[10px] text-[#5A685E]">Estimasi Panen</p>
+              <p class="text-xs font-extrabold text-[#162219] mt-0.5">± ${p.estimasi_berat_kg} Kg • ${p.perkiraan_tgl_panen}</p>
+            </div>
+            ${!isPartner ? `
+            <select onchange="ubahFasePetak(${p.id_petak}, this.value)" class="border border-[#DCE1D8] rounded-lg px-2 py-1.5 text-[10px] font-bold bg-white">
+              <option value="siap" ${p.status_fase === 'siap' ? 'selected' : ''}>Fase: Siap Panen</option>
+              <option value="berbunga" ${p.status_fase === 'berbunga' ? 'selected' : ''}>Fase: Mulai Berbunga</option>
+              <option value="muda" ${p.status_fase === 'muda' ? 'selected' : ''}>Fase: Berbuah Muda</option>
+            </select>` : ''}
+          </div>
+
+          ${!isPartner ? `
+          <button type="button" onclick="pilihPetakUntukKamera('${p.kode_var}')" class="w-full bg-[#DCECE2] hover:bg-[#CCE3D4] text-[#0D321E] font-bold py-2.5 rounded-xl text-xs inline-flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+            <span>Scan Buah Petak ${p.id_petak}</span>
+          </button>` : ''}
+        </div>`;
+    }).join('');
+  }
+
+  function formatRingkasRb(angka) {
+    if (angka >= 1000000) {
+      const jt = angka / 1000000;
+      const formatJt = Number.isInteger(jt)
+        ? jt.toLocaleString('id-ID')
+        : jt.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+      return 'Rp ' + formatJt + ' jt';
+    }
+    if (angka >= 1000) {
+      return 'Rp ' + Math.round(angka / 1000).toLocaleString('id-ID') + ' rb';
+    }
+    return 'Rp ' + angka.toLocaleString('id-ID');
+  }
+
+  function renderKeuanganDanTransaksi() {
+    let sales1 = 0, sales2 = 0, sales3 = 0, salesAll = 0, totalKeluar = 0;
+
+    db.transaksi_keuangan.forEach(t => {
+      const nom = Number(t.nominal_rp || 0);
+      if (t.jenis_transaksi === 'Pemasukan') {
+        if (t.petak_id === 1) sales1 += nom;
+        else if (t.petak_id === 2) sales2 += nom;
+        else if (t.petak_id === 3) sales3 += nom;
+        else salesAll += nom;
+      } else {
+        totalKeluar += nom;
+      }
+    });
+
+    const totalOmzet = sales1 + sales2 + sales3 + salesAll;
+    const saldoKas = totalOmzet - totalKeluar;
+
+    document.getElementById('dash-omzet').innerText = 'Rp ' + totalOmzet.toLocaleString('id-ID');
+    document.getElementById('dash-laba').innerText = 'Rp ' + saldoKas.toLocaleString('id-ID');
+    document.getElementById('badge-total-penjualan').innerText = 'Total: Rp ' + totalOmzet.toLocaleString('id-ID');
+
+    document.getElementById('sales-petak-1').innerText = formatRingkasRb(sales1);
+    document.getElementById('sales-petak-2').innerText = formatRingkasRb(sales2);
+    document.getElementById('sales-petak-3').innerText = formatRingkasRb(sales3);
+
+    document.getElementById('total-biaya-pupuk').innerText = 'Rp ' + totalKeluar.toLocaleString('id-ID');
+    document.getElementById('saldo-kas-tab').innerText = 'Rp ' + saldoKas.toLocaleString('id-ID');
+
+    // Admin & Partner melihat semua transaksi (masuk & keluar); Pekerja hanya melihat Pemasukan
+    const daftarTampil = (currentRole === 'admin' || currentRole === 'partner')
+      ? db.transaksi_keuangan
+      : db.transaksi_keuangan.filter(t => t.jenis_transaksi === 'Pemasukan');
+
+    const listPanen = document.getElementById('list-panen-tersimpan');
+    if (daftarTampil.length === 0) {
+      listPanen.innerHTML = `<p class="text-center text-[#6B7A6F] py-3">Belum ada transaksi tercatat.</p>`;
+      return;
+    }
+
+    const isPartner = currentRole === 'partner';
+
+    listPanen.innerHTML = daftarTampil.map(t => {
+      const isMasuk = t.jenis_transaksi === 'Pemasukan';
+      const nom = Number(t.nominal_rp || 0);
+      return `
+        <div class="p-3 ${isMasuk ? 'bg-[#EFF8F2] border-[#D3EAD9]' : 'bg-[#FEF3F2] border-[#F8D7D4]'} border rounded-xl flex justify-between items-center gap-2">
+          <div class="flex-1 min-w-0">
+            <p class="font-extrabold text-[#162219] text-xs truncate">${t.judul || '-'}</p>
+            <p class="text-[11px] text-[#5A685E] mt-0.5 truncate">${t.tgl_transaksi ? t.tgl_transaksi + ' • ' : ''}${t.keterangan || ''}</p>
+          </div>
+          <p class="font-extrabold text-xs ${isMasuk ? 'text-[#146C38]' : 'text-[#B91C1C]'} shrink-0">
+            ${isMasuk ? '+' : '-'}Rp ${nom.toLocaleString('id-ID')}
+          </p>
+          ${!isPartner ? `
+          <div class="flex items-center gap-1 shrink-0">
+            ${currentRole === 'admin' ? `
+              <button type="button" onclick="editTransaksi(${t.id_transaksi})" class="w-7 h-7 bg-white border border-[#DCE1D8] rounded-lg flex items-center justify-center text-[#5A685E] hover:text-[#162219]" title="Edit Nominal">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+            ` : ''}
+            <button type="button" onclick="hapusTransaksi(${t.id_transaksi})" class="w-7 h-7 bg-white border border-[#FECACA] rounded-lg flex items-center justify-center text-[#B91C1C] hover:bg-[#FEE2E2]" title="Hapus Transaksi">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>` : ''}
+        </div>`;
+    }).join('');
+  }
+
+  // ==================== AKSI DATA PETAK & PERAWATAN (SUPABASE) ====================
+  const selectNomorPohon = document.getElementById('select-nomor-pohon');
+  for (let i = 1; i <= 35; i++) {
+    const numStr = i.toString().padStart(2, '0');
+    const opt = document.createElement('option');
+    opt.value = `Pohon ${numStr}`;
+    opt.innerText = `Pohon ${numStr}`;
+    selectNomorPohon.appendChild(opt);
+  }
+  document.getElementById('jadwal-tanggal').valueAsDate = new Date();
+
+  async function ubahFasePetak(idPetak, fase) {
+    if (currentRole === 'partner') return;
+    const petak = db.petak_pohon.find(p => p.id_petak === idPetak);
+    if (!petak) return;
+
+    let perkiraan = 'Bulan Ini';
+    if (fase === 'berbunga') perkiraan = 'Est. Jun 2027';
+    else if (fase === 'muda') perkiraan = 'Est. Mar 2027';
+
+    petak.status_fase = fase;
+    petak.perkiraan_tgl_panen = perkiraan;
+
+    if (supabaseClient) {
+      await supabaseClient
+        .from('petak_pohon')
+        .update({ status_fase: fase, perkiraan_tgl_panen: perkiraan })
+        .eq('id_petak', idPetak);
+    }
+    renderSemuaTampilan();
+  }
+
+  async function simpanPerawatan(e) {
+    e.preventDefault();
+    if (currentRole === 'partner') return;
+
+    const target = document.getElementById('jadwal-petak').value;
+    const jenis = document.getElementById('jadwal-jenis').value;
+    const tglStr = document.getElementById('jadwal-tanggal').value;
+
+    const tglObj = new Date(tglStr);
+    tglObj.setDate(tglObj.getDate() + 30);
+    const tglBerikutnya = tglObj.toISOString().split('T')[0];
+
+    if (supabaseClient) {
+      const { error } = await supabaseClient.from('riwayat_perawatan').insert([{
+        target: target,
+        jenis_kegiatan: jenis,
+        tgl_pelaksanaan: tglStr,
+        tgl_jadwal_berikutnya: tglBerikutnya,
+        selesai: false
+      }]);
+
+      if (error) {
+        console.error('Gagal simpan perawatan:', error);
+        alert('Gagal menyimpan perawatan ke Supabase: ' + error.message);
+        return;
+      }
+      await muatDataDariSupabase();
+    }
+
+    switchTab('beranda');
+    tampilkanPopupSukses(
+      'Jadwal Perawatan Disimpan!',
+      `${jenis} pada ${target} berhasil dicatat ke cloud. Jadwal berikutnya: ${tglBerikutnya}.`
+    );
+  }
+
+  async function tandaiSelesaiPupuk(idRawat) {
+    if (currentRole === 'partner' || !supabaseClient) return;
+    const item = db.riwayat_perawatan.find(r => getIdRawat(r) === idRawat);
+    const colKey = item && item.id_perawatan !== undefined ? 'id_perawatan' : 'id_rawat';
+
+    const { error } = await supabaseClient
+      .from('riwayat_perawatan')
+      .update({ selesai: true })
+      .eq(colKey, idRawat);
+
+    if (error) {
+      alert('Gagal memperbarui status perawatan: ' + error.message);
+      return;
+    }
+    await muatDataDariSupabase();
+  }
+
+  async function hapusPerawatan(idRawat) {
+    if (currentRole === 'partner' || !supabaseClient) return;
+    const item = db.riwayat_perawatan.find(r => getIdRawat(r) === idRawat);
+    const colKey = item && item.id_perawatan !== undefined ? 'id_perawatan' : 'id_rawat';
+
+    const { error } = await supabaseClient
+      .from('riwayat_perawatan')
+      .delete()
+      .eq(colKey, idRawat);
+
+    if (error) {
+      alert('Gagal menghapus perawatan: ' + error.message);
+      return;
+    }
+    await muatDataDariSupabase();
+  }
+
+  // ==================== KAMERA AI GRADING ====================
+  const dataVarietas = {
+    aligator: {
+      label: 'Petak 1',
+      panduan: '<strong>Acuan AI Petak 1 (Aligator):</strong> Matang ditandai kulit <u>hijau tidak mengkilap (doff)</u> & mulus. Masuk <strong>Grade A</strong> jika bebas busuk dan estimasi bobot minimal <strong>1 kg/buah</strong>.',
+      hasil: {
+        A: 'Foto jelas: Kulit hijau tidak mengkilap (doff) matang sempurna, mulus bebas busuk, dimensi jumbo dengan estimasi bobot ≥ 1,05 kg/buah.',
+        B: 'Foto jelas: Kulit hijau doff sehat dan bebas busuk, ukuran sedang (estimasi bobot ± 750 gram/buah).',
+        C: 'Foto jelas: Ukuran kecil atau terdeteksi bercak busuk/memar. Masuk kategori sortir.'
+      }
+    },
+    miki: {
+      label: 'Petak 2',
+      panduan: '<strong>Acuan AI Petak 2 (Miki):</strong> Matang ditandai kulit <u>hijau tua doff</u> & mulus merata. Masuk <strong>Grade A</strong> jika bebas busuk dan bobot <strong>≥ 450 gr/buah</strong>.',
+      hasil: {
+        A: 'Foto jelas: Kulit hijau tua doff matang optimal, mulus bebas busuk/hama (est. bobot ± 520 gram).',
+        B: 'Foto jelas: Warna hijau tua matang dan bebas busuk, terdapat sedikit goresan ranting alami.',
+        C: 'Foto jelas: Terdeteksi bercak busuk pada kulit atau belum matang. Masuk kategori sortir.'
+      }
+    },
+    mentega: {
+      label: 'Petak 3',
+      panduan: '<strong>Acuan AI Petak 3 (Mentega):</strong> Matang ditandai perubahan warna kulit menjadi <u>keunguan</u>. Masuk <strong>Grade A</strong> jika ungu merata, bebas busuk, & bobot <strong>≥ 350 gr</strong>.',
+      hasil: {
+        A: 'Foto jelas: Kulit berubah warna keunguan matang merata, mulus bebas busuk (est. bobot ± 420 gram).',
+        B: 'Foto jelas: Warna kulit mulai semburat keunguan (matang 80%) dan bebas busuk.',
+        C: 'Foto jelas: Kulit masih hijau muda mengkilap (belum matang) atau terdapat bercak busuk.'
+      }
+    }
+  };
+
+  function updateInfoVarietas() {
+    const jenis = document.getElementById('select-petak-kamera').value;
+    document.getElementById('info-standar-varietas').innerHTML = dataVarietas[jenis].panduan;
+    document.getElementById('peringatan-buram-box').classList.add('hidden');
+  }
+
+  function pilihPetakUntukKamera(kodeVarietas) {
+    if (currentRole === 'partner') return;
+    document.getElementById('select-petak-kamera').value = kodeVarietas;
+    updateInfoVarietas();
+    resetTampilanScan();
+    switchTab('kamera');
+  }
+
+  function simulasiScanQR() {
+    if (currentRole === 'partner') return;
+    pilihPetakUntukKamera('mentega');
+    document.getElementById('select-nomor-pohon').value = 'Pohon 12';
+  }
+
+  async function aktifkanKamera() {
+    const video = document.getElementById('video-kamera');
+    const placeholder = document.getElementById('kamera-placeholder');
+    const canvas = document.getElementById('canvas-foto');
+    document.getElementById('peringatan-buram-box').classList.add('hidden');
+    document.getElementById('hasil-ai-box').classList.add('hidden');
+
+    try {
+      streamKamera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      video.srcObject = streamKamera;
+      video.classList.remove('hidden');
+      placeholder.classList.add('hidden');
+      canvas.classList.add('hidden');
+    } catch (err) {
+      alert('Kamera tidak tersedia di perangkat ini. Silakan gunakan tombol "Upload Foto Buah dari Galeri" di bawah untuk memindai foto buah.');
+    }
+  }
+
+  function analisisGambarKamera(canvas) {
+    const jenisVarietas = document.getElementById('select-petak-kamera').value;
+    const ctx = canvas.getContext('2d');
+    const startX = Math.floor(canvas.width * 0.25);
+    const startY = Math.floor(canvas.height * 0.25);
+    const w = Math.floor(canvas.width * 0.50);
+    const h = Math.floor(canvas.height * 0.50);
+    const imgData = ctx.getImageData(startX, startY, w, h).data;
+    const gray = new Float32Array(w * h);
+
+    let totalBrightness = 0, countHijau = 0, countUnguMatang = 0, countBusuk = 0, countMengkilap = 0;
+
+    for (let i = 0, p = 0; i < imgData.length; i += 4, p++) {
+      const r = imgData[i], g = imgData[i + 1], b = imgData[i + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      gray[p] = lum;
+      totalBrightness += lum;
+
+      if (lum > 220 && Math.abs(r - g) < 15 && Math.abs(g - b) < 15) countMengkilap++;
+      const isHijau = (g >= r - 2 && g > b + 4 && lum >= 25 && lum <= 195);
+      const isUnguMentega = (r > g && lum >= 30 && lum <= 145);
+      const isBusuk = (lum < 26) || (jenisVarietas !== 'mentega' && r > g + 14 && r > b + 16 && lum < 145);
+
+      if (isBusuk) countBusuk++;
+      else if (isHijau) countHijau++;
+      else if (isUnguMentega) countUnguMatang++;
+    }
+
+    let sumLap = 0, sumLapSq = 0, n = 0;
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const idx = y * w + x;
+        const lap = (gray[idx - w] + gray[idx + w] + gray[idx - 1] + gray[idx + 1]) - 4 * gray[idx];
+        sumLap += lap;
+        sumLapSq += lap * lap;
+        n++;
+      }
+    }
+
+    const meanLap = sumLap / n;
+    const varianceLaplacian = (sumLapSq / n) - (meanLap * meanLap);
+    const avgBrightness = totalBrightness / (w * h);
+    const totalPiksel = w * h;
+
+    return {
+      isJelas: varianceLaplacian >= 90 && avgBrightness >= 30 && avgBrightness <= 240,
+      rasioHijau: countHijau / totalPiksel,
+      rasioUngu: countUnguMatang / totalPiksel,
+      rasioBusuk: countBusuk / totalPiksel,
+      rasioKilap: countMengkilap / totalPiksel
+    };
+  }
+
+  async function jalankanDeteksiPadaCanvas(canvas) {
+    const jenisVarietas = document.getElementById('select-petak-kamera').value;
+    const hasilScan = analisisGambarKamera(canvas);
+
+    if (!hasilScan.isJelas) {
+      document.getElementById('hasil-ai-box').classList.add('hidden');
+      document.getElementById('peringatan-buram-box').classList.remove('hidden');
+      lucide.createIcons();
+      return;
+    }
+
+    if (modelAI) {
+      try {
+        const predictions = await modelAI.classify(canvas);
+        const bukanBuah = ['person', 'man', 'woman', 'suit', 'shirt', 'wall', 'monitor', 'screen', 'television', 'laptop'];
+        if (predictions[0].probability > 0.45 && bukanBuah.some(k => predictions[0].className.toLowerCase().includes(k)) && (hasilScan.rasioHijau + hasilScan.rasioUngu) < 0.15) {
+          alert(`Objek alpukat tidak terdeteksi (${predictions[0].className}). Arahkan kamera atau pilih foto buah alpukat.`);
+          resetTampilanScan();
+          return;
+        }
+      } catch (e) {}
+    }
+
+    let gradeTerdeteksi = 'A';
+    let alasanCustom = null;
+
+    if (hasilScan.rasioBusuk > 0.16) {
+      gradeTerdeteksi = 'C';
+      alasanCustom = 'Foto jelas: Terdeteksi bercak gelap / ciri busuk pada kulit buah. Masuk kategori sortir (Grade C).';
+    } else if (jenisVarietas === 'mentega') {
+      if (hasilScan.rasioUngu < 0.08 && hasilScan.rasioHijau > 0.25) {
+        gradeTerdeteksi = 'C';
+        alasanCustom = 'Foto jelas: Kulit alpukat Mentega masih hijau muda / mengkilap (belum muncul semburat keunguan matang). Belum siap panen (Grade C).';
+      } else if (hasilScan.rasioUngu >= 0.08 && hasilScan.rasioUngu < 0.20) {
+        gradeTerdeteksi = 'B';
+      } else {
+        gradeTerdeteksi = 'A';
+      }
+    } else {
+      if (hasilScan.rasioKilap > 0.10) {
+        gradeTerdeteksi = 'C';
+        alasanCustom = 'Foto jelas: Permukaan kulit masih mengkilap memantulkan cahaya (buah masih muda / belum doff matang). Masuk Grade C.';
+      } else if (hasilScan.rasioBusuk > 0.06 || hasilScan.rasioHijau < 0.25) {
+        gradeTerdeteksi = 'B';
+      } else {
+        gradeTerdeteksi = 'A';
+      }
+    }
+
+    tampilkanHasilAI(gradeTerdeteksi, alasanCustom);
+  }
+
+  async function ambilFotoDanAnalisis() {
+    const video = document.getElementById('video-kamera');
+    const canvas = document.getElementById('canvas-foto');
+    if (video.classList.contains('hidden')) {
+      alert("Klik tombol 'Aktifkan Kamera' terlebih dahulu atau gunakan tombol 'Upload Foto Buah dari Galeri' di bawah.");
+      return;
+    }
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    video.classList.add('hidden');
+    canvas.classList.remove('hidden');
+
+    await jalankanDeteksiPadaCanvas(canvas);
+  }
+
+  function prosesUploadFoto(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const img = new Image();
+      img.onload = async function() {
+        const video = document.getElementById('video-kamera');
+        const placeholder = document.getElementById('kamera-placeholder');
+        const canvas = document.getElementById('canvas-foto');
+
+        canvas.width = img.width;
+        canvas.height = img.height;
+        canvas.getContext('2d').drawImage(img, 0, 0);
+
+        video.classList.add('hidden');
+        placeholder.classList.add('hidden');
+        canvas.classList.remove('hidden');
+
+        await jalankanDeteksiPadaCanvas(canvas);
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+    event.target.value = '';
+  }
+
+  function resetTampilanScan() {
+    currentGrade = null;
+    document.getElementById('peringatan-buram-box').classList.add('hidden');
+    document.getElementById('hasil-ai-box').classList.add('hidden');
+
+    const video = document.getElementById('video-kamera');
+    const canvas = document.getElementById('canvas-foto');
+    const placeholder = document.getElementById('kamera-placeholder');
+
+    canvas.classList.add('hidden');
+    if (streamKamera) {
+      video.classList.remove('hidden');
+      placeholder.classList.add('hidden');
+    } else {
+      video.classList.add('hidden');
+      placeholder.classList.remove('hidden');
+    }
+  }
+
+  function tampilkanHasilAI(grade, alasanCustom = null) {
+    currentGrade = grade;
+    const jenis = document.getElementById('select-petak-kamera').value;
+    const noPohon = document.getElementById('select-nomor-pohon').value;
+    const info = dataVarietas[jenis];
+
+    document.getElementById('peringatan-buram-box').classList.add('hidden');
+    const box = document.getElementById('hasil-ai-box');
+    const badge = document.getElementById('hasil-ai-badge');
+    document.getElementById('hasil-ai-pohon').innerText = `${info.label} • ${noPohon}`;
+    document.getElementById('hasil-ai-deskripsi').innerText = alasanCustom ? alasanCustom : info.hasil[grade];
+    box.classList.remove('hidden');
+
+    if (grade === 'A') {
+      badge.innerText = 'GRADE A (SUPER)';
+      badge.className = 'bg-[#E3F5E9] text-[#146C38] font-extrabold text-[11px] px-2.5 py-1 rounded-lg';
+      box.className = 'bg-white p-4 rounded-2xl border-2 border-[#1B7A43] space-y-2.5';
+    } else if (grade === 'B') {
+      badge.innerText = 'GRADE B (STANDAR)';
+      badge.className = 'bg-[#FEF3C7] text-[#92400E] font-extrabold text-[11px] px-2.5 py-1 rounded-lg';
+      box.className = 'bg-white p-4 rounded-2xl border-2 border-[#D97706] space-y-2.5';
+    } else {
+      badge.innerText = 'GRADE C (SORTIR)';
+      badge.className = 'bg-[#FEE2E2] text-[#B91C1C] font-extrabold text-[11px] px-2.5 py-1 rounded-lg';
+      box.className = 'bg-white p-4 rounded-2xl border-2 border-[#DC2626] space-y-2.5';
+    }
+    lucide.createIcons();
+  }
+
+  // ==================== SIMPAN & HAPUS RIWAYAT SCAN (SUPABASE) ====================
+  async function simpanHasilGrading() {
+    if (currentRole === 'partner' || !currentGrade) return;
+
+    const jenis = document.getElementById('select-petak-kamera').value;
+    const noPohon = document.getElementById('select-nomor-pohon').value;
+    const info = dataVarietas[jenis];
+    const varNama = jenis === 'aligator' ? 'Aligator' : (jenis === 'miki' ? 'Miki' : 'Mentega');
+    const gradeTersimpan = currentGrade;
+    const judulBaru = `${info.label} (${varNama}) • ${noPohon}`;
+    const deskripsiBaru = document.getElementById('hasil-ai-deskripsi').innerText;
+
+    if (!supabaseClient) {
+      alert('Supabase belum dikonfigurasi! Isi SUPABASE_URL dan SUPABASE_ANON_KEY terlebih dahulu.');
+      return;
+    }
+
+    const { error } = await supabaseClient.from('riwayat_scan').insert([{
+      judul: judulBaru,
+      deskripsi: deskripsiBaru,
+      grade: gradeTersimpan
+    }]);
+
+    if (error) {
+      console.error('Gagal simpan scan:', error);
+      alert('Gagal menyimpan hasil scan ke Supabase: ' + error.message);
+      return;
+    }
+
+    await muatDataDariSupabase();
+    resetTampilanScan();
+    switchTab('beranda');
+    tampilkanPopupSukses(
+      'Hasil Scan Disimpan!',
+      `Kualitas buah ${judulBaru} tercatat sebagai Grade ${gradeTersimpan} di Supabase.`
+    );
+  }
+
+  async function hapusItemRiwayatScan(idScan) {
+    if (currentRole === 'partner' || !supabaseClient) return;
+    const { error } = await supabaseClient.from('riwayat_scan').delete().eq('id_scan', idScan);
+    if (error) {
+      alert('Gagal menghapus riwayat scan: ' + error.message);
+      return;
+    }
+    await muatDataDariSupabase();
+  }
+
+  async function hapusSemuaRiwayatScan() {
+    if (currentRole === 'partner' || !supabaseClient) return;
+    if (confirm('Hapus semua riwayat scan kualitas buah dari Supabase?')) {
+      const { error } = await supabaseClient.from('riwayat_scan').delete().neq('id_scan', 0);
+      if (error) {
+        alert('Gagal menghapus semua riwayat scan: ' + error.message);
+        return;
+      }
+      await muatDataDariSupabase();
+    }
+  }
+
+  // ==================== PANEN & TRANSAKSI KEUANGAN (SUPABASE) ====================
+  function toggleInputTimbangan() {
+    const pilihan = document.getElementById('panen-petak').value;
+    const boxTimbangan = document.getElementById('box-timbangan-grade');
+    const inputNominal = document.getElementById('input-total-penjualan');
+
+    if (pilihan === 'all') {
+      boxTimbangan.classList.add('hidden');
+      inputNominal.value = '';
+      inputNominal.placeholder = 'Masukkan total nominal penjualan...';
+    } else {
+      boxTimbangan.classList.remove('hidden');
+      hitungOtomatisPenjualan();
+    }
+  }
+
+  function hitungOtomatisPenjualan() {
+    const a = parseFloat(document.getElementById('berat-a').value) || 0;
+    const b = parseFloat(document.getElementById('berat-b').value) || 0;
+    const c = parseFloat(document.getElementById('berat-c').value) || 0;
+    document.getElementById('input-total-penjualan').value = (a * 28000) + (b * 25000) + (c * 18000);
+  }
+
+  async function simpanDataPanen(e) {
+    e.preventDefault();
+    if (currentRole === 'partner') return;
+
+    if (!supabaseClient) {
+      alert('Supabase belum dikonfigurasi! Isi SUPABASE_URL dan SUPABASE_ANON_KEY terlebih dahulu.');
+      return;
+    }
+
+    const pilihan = document.getElementById('panen-petak').value;
+    const totalPenjualan = parseFloat(document.getElementById('input-total-penjualan').value) || 0;
+    const today = new Date().toISOString().split('T')[0];
+
+    if (totalPenjualan <= 0) {
+      alert('Nominal penjualan harus lebih dari 0!');
+      return;
+    }
+
+    let judulBaru = '';
+    let petakId = 0;
+    let keteranganBaru = '';
+
+    if (pilihan === 'all') {
+      judulBaru = 'Penjualan Gabungan Semua Petak';
+      petakId = 0;
+      keteranganBaru = 'Input langsung total penjualan panen';
+    } else {
+      petakId = parseInt(pilihan);
+      const a = parseFloat(document.getElementById('berat-a').value) || 0;
+      const b = parseFloat(document.getElementById('berat-b').value) || 0;
+      const c = parseFloat(document.getElementById('berat-c').value) || 0;
+      const totalBerat = (a + b + c).toFixed(1).replace('.0', '');
+      judulBaru = `Penjualan Petak ${petakId} • ${totalBerat} Kg`;
+      keteranganBaru = `Grade A: ${a}kg • B: ${b}kg • C: ${c}kg`;
+    }
+
+    const { error } = await supabaseClient.from('transaksi_keuangan').insert([{
+      tgl_transaksi: today,
+      jenis_transaksi: 'Pemasukan',
+      petak_id: petakId,
+      judul: judulBaru,
+      keterangan: keteranganBaru,
+      nominal_rp: totalPenjualan
+    }]);
+
+    if (error) {
+      console.error('Gagal simpan panen:', error);
+      alert('Gagal menyimpan ke Supabase: ' + error.message);
+      return;
+    }
+
+    await muatDataDariSupabase();
+    tampilkanPopupSukses(
+      'Panen & Penjualan Disimpan!',
+      `${judulBaru} senilai +Rp ${totalPenjualan.toLocaleString('id-ID')} berhasil disimpan ke Supabase.`
+    );
+  }
+
+  async function simpanPengeluaranKeuangan(e) {
+    e.preventDefault();
+    if (currentRole !== 'admin') return;
+
+    if (!supabaseClient) {
+      alert('Supabase belum dikonfigurasi! Isi SUPABASE_URL dan SUPABASE_ANON_KEY terlebih dahulu.');
+      return;
+    }
+
+    const kategori = document.getElementById('kategori-pengeluaran').value;
+    const petakTujuan = document.getElementById('pupuk-petak').value;
+    const ket = document.getElementById('keterangan-biaya').value;
+    const nominal = parseFloat(document.getElementById('harga-pupuk').value) || 0;
+    const today = new Date().toISOString().split('T')[0];
+
+    const { error } = await supabaseClient.from('transaksi_keuangan').insert([{
+      tgl_transaksi: today,
+      jenis_transaksi: 'Pengeluaran',
+      petak_id: 0,
+      judul: ket,
+      keterangan: `${kategori} • ${petakTujuan}`,
+      nominal_rp: nominal
+    }]);
+
+    if (error) {
+      console.error('Gagal simpan pengeluaran:', error);
+      alert('Gagal menyimpan pengeluaran ke Supabase: ' + error.message);
+      return;
+    }
+
+    document.getElementById('form-pengeluaran').reset();
+    await muatDataDariSupabase();
+    tampilkanPopupSukses(
+      'Pengeluaran Disimpan!',
+      `Catatan "${ket}" sebesar -Rp ${nominal.toLocaleString('id-ID')} berhasil disimpan ke Supabase.`
+    );
+  }
+
+  async function editTransaksi(idTransaksi) {
+    if (currentRole !== 'admin' || !supabaseClient) return;
+    const transaksi = db.transaksi_keuangan.find(t => t.id_transaksi === idTransaksi);
+    if (!transaksi) return;
+
+    const nominalBaruStr = prompt(`Edit nominal untuk "${transaksi.judul}" (angka saja):`, transaksi.nominal_rp);
+    if (nominalBaruStr === null) return;
+
+    const nominalBaru = parseFloat(nominalBaruStr);
+    if (isNaN(nominalBaru) || nominalBaru < 0) {
+      alert('Nominal tidak valid.');
+      return;
+    }
+
+    const { error } = await supabaseClient
+      .from('transaksi_keuangan')
+      .update({ nominal_rp: nominalBaru })
+      .eq('id_transaksi', idTransaksi);
+
+    if (error) {
+      alert('Gagal mengubah nominal di Supabase: ' + error.message);
+      return;
+    }
+
+    await muatDataDariSupabase();
+    tampilkanPopupSukses(
+      'Nominal Diperbarui!',
+      `Nominal "${transaksi.judul}" berhasil diubah menjadi Rp ${nominalBaru.toLocaleString('id-ID')}.`
+    );
+  }
+
+  async function hapusTransaksi(idTransaksi) {
+    if (currentRole === 'partner' || !supabaseClient) return;
+    const transaksi = db.transaksi_keuangan.find(t => t.id_transaksi === idTransaksi);
+    if (!transaksi) return;
+
+    if (confirm(`Yakin ingin menghapus transaksi "${transaksi.judul}" (Rp ${Number(transaksi.nominal_rp).toLocaleString('id-ID')})?`)) {
+      const { error } = await supabaseClient
+        .from('transaksi_keuangan')
+        .delete()
+        .eq('id_transaksi', idTransaksi);
+
+      if (error) {
+        alert('Gagal menghapus transaksi di Supabase: ' + error.message);
+        return;
+      }
+
+      await muatDataDariSupabase();
+      tampilkanPopupSukses(
+        'Transaksi Dihapus!',
+        `Catatan "${transaksi.judul}" telah dihapus dari Supabase.`
+      );
+    }
+  }
+
+  // ==================== BACKUP OTOMATIS KE EXCEL (.xlsx) ====================
+  async function exportSemuaDataKeExcel() {
+    if (currentRole !== 'admin') return;
+
+    try {
+      // Pastikan mengambil data terbaru dari Supabase sebelum export
+      if (supabaseClient) {
+        await muatDataDariSupabase();
+      }
+
+      const wb = XLSX.utils.book_new();
+
+      const sheetKeuangan = XLSX.utils.json_to_sheet(
+        db.transaksi_keuangan.length > 0 ? db.transaksi_keuangan : [{ info: 'Belum ada data transaksi' }]
+      );
+      const sheetScan = XLSX.utils.json_to_sheet(
+        db.riwayat_scan.length > 0 ? db.riwayat_scan : [{ info: 'Belum ada data scan' }]
+      );
+      const sheetPerawatan = XLSX.utils.json_to_sheet(
+        db.riwayat_perawatan.length > 0 ? db.riwayat_perawatan : [{ info: 'Belum ada data perawatan' }]
+      );
+      const sheetPetak = XLSX.utils.json_to_sheet(db.petak_pohon);
+
+      XLSX.utils.book_append_sheet(wb, sheetKeuangan, 'Keuangan');
+      XLSX.utils.book_append_sheet(wb, sheetScan, 'Riwayat_Scan');
+      XLSX.utils.book_append_sheet(wb, sheetPerawatan, 'Perawatan');
+      XLSX.utils.book_append_sheet(wb, sheetPetak, 'Petak_Pohon');
+
+      const tanggal = new Date().toISOString().split('T')[0];
+      XLSX.writeFile(wb, `Backup_SiAlpukat_${tanggal}.xlsx`);
+
+      tampilkanPopupSukses(
+        'Backup Excel Berhasil!',
+        `File Backup_SiAlpukat_${tanggal}.xlsx (4 sheet) berhasil diunduh ke perangkat Anda.`
+      );
+    } catch (err) {
+      console.error('Gagal export Excel:', err);
+      alert('Gagal membuat file Excel. Pastikan koneksi internet aktif.');
+    }
+  }
+
+  // ==================== NAVIGASI TAB ====================
+  function switchTab(tabName) {
+    if (currentRole === 'partner' && tabName === 'kamera') return;
+
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+    document.getElementById('tab-' + tabName).classList.add('active');
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      if (btn.id !== 'nav-kamera') {
+        btn.classList.remove('text-[#1B3B28]', 'font-bold');
+        btn.classList.add('text-[#6B7A6F]', 'font-semibold');
+      }
+    });
+    const activeBtn = document.getElementById('nav-' + tabName);
+    if (activeBtn && tabName !== 'kamera') {
+      activeBtn.classList.remove('text-[#6B7A6F]', 'font-semibold');
+      activeBtn.classList.add('text-[#1B3B28]', 'font-bold');
+    }
+    window.scrollTo(0, 0);
+  }
+
+  // Render ikon Lucide saat halaman login dibuka
+  lucide.createIcons();
+</script>
+
+</body>
+</html>
